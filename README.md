@@ -164,6 +164,24 @@ pnpm build
 - 在求解期间允许继续修改题板
 - 修改题板后取消旧任务并重新开始
 
+多解盘面处理策略（与其他题型一致）：
+
+- 解空间可以枚举完时，返回所有解的公共事实（交集）
+- 公共事实的计算超过内部上限（最多 10 次 SAT 求解）时截断，
+  返回空答案并标记 `isUnique: false`，不显示示例解
+
+### 本地性能基准
+
+```sh
+cd cspuz_core
+nix-shell -p cargo rustc --run "cargo build -p cspuz_solver_backend --bin travelline_bench --release"
+cd cspuz_solver_backend && sh bench_cases/run_all.sh
+```
+
+`bench_cases/` 内含来自后端测试的真盘面（`fixtures/`）与合成的
+10x10 / 15x15 / 20x20 压力盘面（`synthetic/`，含 plain / bars / ice /
+cwfloor / order / directed / slither / full 等特征组合）。
+
 ## 常见问题
 
 ### `emcc: command not found`
