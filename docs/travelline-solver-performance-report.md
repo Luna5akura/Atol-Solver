@@ -67,6 +67,24 @@ order_ice 196 ms、cwfloor/full 约 1.1~1.3 s。
   `Solver::irrefutable_facts_with_limit`（cspuz_rs），travelline 上限 10 次求解，
   超限返回空答案 + `isUnique:false`（项目既定截断策略）。
 
+### 第七轮（数学化重构：干净实例探测 + 自适应批量 + 成本感知预算）
+
+- **数学视角**：facts 问题即 SAT backbone 计算——变量 v 是事实 ⟺ "v 取反"假设下
+  无解。探测只需临时假设，**不需要累积的反驳子句**（假设不污染实例、找到的模型
+  都是合法解），因此探测可以在"干净实例"（原始约束，无反驳子句）上进行：
+  新增 `CSP::clone_prefix/safe`（Stmt 手工 Clone，CustomConstraint 不可克隆时回退）
+  + `IntegratedSolver::from_csp`。注意：encode 会 drain 掉 csp.constraints，
+  快照必须在首次 solve 之前取（也修掉了 debug 块提前 solve 导致的空快照 bug）。
+- **批量探测**：把最多 4 个候选一起取反假设——SAT 则一次擦除 4+放大；UNSAT 则逐个
+  回退。批量上限按单次求解耗时自适应（<20ms 才用 4，否则 1）。
+- **成本感知预算**：廉价盘面（循环求解 <10ms）用干净实例 + 时间预算随候选数缩放
+  （0.2s + 候选×2ms，上限 1.5s）；昂贵盘面用累积实例（暖相位使搜索便宜）+
+  固定小预算（0.15s / 16 次）。原因：干净实例冷启动首解在硬盘面上代价极高。
+- **效果**：17x17 用户盘面 1.15s→0.98s（60 探测解决 607 候选，exact）；8x8 30ms；
+  病理盘面收敛（20x20 cwfloor 4.7→1.7s、plain 1.8→0.35s、full 2.4→1.0s）。
+- 全量测试 146+78+486+75 全绿（修复了 clone_prefix 在 CustomConstraint 题型
+  （archipelago/chainedb/dbchoco）上的 panic——usize::MAX 调用方不取快照）。
+
 ### 第六轮（大盘面预算缩放：17x17 用户 URL 复现）
 
 - **问题**：17x17 同类盘面（起点/终点上侧、bar、多个边界 sloop）facts 仍不完整——
